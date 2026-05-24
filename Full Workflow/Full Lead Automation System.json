@@ -1,0 +1,1073 @@
+{
+  "name": "Full Lead Automation System — n8n Converted from Zapier",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Dummy values used\nReplace these before production:\n- OpenAI API key: `sk-dummy_openai_key_replace_me`\n- Gmail/Google bearer token: `dummy_google_oauth_access_token_replace_me`\n- Housecall Pro token: `hcp_dummy_api_key_replace_me`\n- Business: Smith Home Services\n- Booking URL: https://calendly.com/smithhomeservices/consultation\n- Owner email: owner@example.com\n- From email: dummy.sender@gmail.com\n\nWebhook POST path: `/webhook/lead-webhook`\nWebhook GET test path: `/webhook/lead-webhook-get`",
+        "height": 360,
+        "width": 440,
+        "color": 5
+      },
+      "id": "4d0327da-fcd3-4cc3-b559-55d52a110ae3",
+      "name": "Dummy Values / Replace After Import",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        432,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-webhook",
+        "options": {}
+      },
+      "id": "e6701ef6-3276-444b-ab0e-062eb1ef3572",
+      "name": "Receive Lead POST",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        64,
+        352
+      ],
+      "webhookId": "38a3c413-39ea-4c9a-824c-d0eab97ca1b4"
+    },
+    {
+      "parameters": {
+        "path": "lead-webhook-get",
+        "options": {}
+      },
+      "id": "7d97b53a-3da1-4e84-b857-79bef8333957",
+      "name": "Receive Lead GET",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        64,
+        544
+      ],
+      "webhookId": "d876e9ba-ae8e-4922-9bad-3669b88a8222"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json || {};\nconst body = (input.body && typeof input.body === 'object') ? input.body : {};\nconst query = (input.query && typeof input.query === 'object') ? input.query : {};\nconst direct = { ...input };\ndelete direct.headers;\ndelete direct.params;\ndelete direct.query;\ndelete direct.body;\ndelete direct.webhookUrl;\ndelete direct.executionMode;\n\nconst payload = { ...query, ...body, ...direct };\n\nconst name = payload.name || payload.full_name || 'John Smith';\nconst email = payload.email || 'johnsmith@example.com';\nconst phone = payload.phone || payload.phone_number || '555-123-4567';\nconst message = payload.message || payload.description || 'I need a plumbing repair in my kitchen';\nconst source = payload.source || 'yelp';\nconst type = payload.type || '';\nconst timestamp = payload.timestamp || new Date().toISOString();\n\nreturn [{\n  json: {\n    name,\n    email,\n    phone,\n    message,\n    source,\n    type,\n    timestamp,\n    // Dummy business values — replace these after import.\n    business_name: payload.business_name || 'Smith Home Services',\n    booking_url: payload.booking_url || 'https://calendly.com/smithhomeservices/consultation',\n    business_phone: payload.business_phone || '(555) 123-4567',\n    owner_email: payload.owner_email || 'owner@example.com',\n    business_address: payload.business_address || '123 Main St, New York, NY 10001',\n    business_timezone: payload.business_timezone || 'America/New_York',\n    openai_model: payload.openai_model || 'gpt-4o-mini',\n    dummy_from_email: payload.dummy_from_email || 'dummy.sender@gmail.com'\n  }\n}];"
+      },
+      "id": "492b5379-44f8-4cba-8798-320371de4a99",
+      "name": "Normalize Lead + Dummy Defaults",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer sk-dummy_openai_key_replace_me"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.openai_model || 'gpt-4o-mini', messages: [ { role: 'system', content: 'You classify service leads and write concise, friendly customer replies. Return exactly two fields in plain text: CLASSIFICATION: SIMPLE or COMPLEX, then REPLY: followed by the reply. SIMPLE means basic service request, cleaning, small repair, quote inquiry, or missed call follow-up. COMPLEX means renovation, large budget project, custom work, detailed specifications, commercial job, legal/insurance issue, emergency, or anything requiring owner approval.' }, { role: 'user', content: `Lead details:\nName: ${$json.name}\nEmail: ${$json.email}\nPhone: ${$json.phone}\nMessage: ${$json.message}\nSource: ${$json.source}\n\nDo exactly 2 things and format your response like this:\n\nCLASSIFICATION: SIMPLE\nREPLY: [your reply here]\n\nUse business name: ${$json.business_name}. Include booking link for simple leads: ${$json.booking_url}.` } ], temperature: 0.3 }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "79652a67-4adc-4380-b6e4-e23e6aab026f",
+      "name": "AI — Classify Lead + Generate Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        592,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ai = $input.first().json || {};\nconst lead = $items('Normalize Lead + Dummy Defaults')[0].json;\n\nconst content =\n  ai.choices?.[0]?.message?.content ||\n  ai.data?.choices?.[0]?.message?.content ||\n  ai.message?.content ||\n  ai.content ||\n  '';\n\nconst classificationMatch = content.match(/CLASSIFICATION:\\s*(SIMPLE|COMPLEX)/i);\nconst replyMatch = content.match(/REPLY:\\s*([\\s\\S]+)/i);\n\nconst fallbackClassification = (lead.type || '').toLowerCase().includes('complex') ? 'COMPLEX' : 'SIMPLE';\nconst classification = (classificationMatch?.[1] || fallbackClassification).toUpperCase();\nconst firstName = (lead.name || 'there').split(' ')[0];\nconst fallbackReply = `Hi ${firstName}, thank you so much for reaching out to ${lead.business_name}! We received your request and our team will contact you shortly. You can also book a convenient time here: ${lead.booking_url} — The Team at ${lead.business_name}`;\nconst reply = (replyMatch?.[1] || fallbackReply).trim();\n\nreturn [{\n  json: {\n    ...lead,\n    ai_content: content,\n    classification,\n    reply\n  }\n}];"
+      },
+      "id": "2e621dd7-8659-4504-b3ca-e1e66097ea38",
+      "name": "Parse Classification + Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7d4a8b9a-b8e7-473e-9a49-f81938535b00",
+              "leftValue": "={{$json.classification}}",
+              "rightValue": "SIMPLE",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ca7e9fc4-211a-455b-9f64-f2486fb5348d",
+      "name": "IF — Simple Lead",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8aa742e4-3716-4f53-9b80-32630af5effb",
+              "leftValue": "={{$json.classification}}",
+              "rightValue": "COMPLEX",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c59aca7a-a935-4609-908e-b6844cebb534",
+      "name": "IF — Complex Lead",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f0e703db-9139-498b-a072-a17bdaebea7f",
+              "leftValue": "={{$json.source}}",
+              "rightValue": "missed_call",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fe787ece-498a-4120-8d39-31f7aef85d2c",
+      "name": "IF — Missed Call",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "223e3f75-0eaf-4984-97ec-47b26dc6a9a6",
+              "leftValue": "={{$json.source}}",
+              "rightValue": "followup",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e40362d6-4daf-42b7-b0b6-94873d119e50",
+      "name": "IF — Followup",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        912
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $items('Parse Classification + Reply')[0].json;\n\nconst start = new Date();\nstart.setDate(start.getDate() + 1);\nstart.setHours(9, 0, 0, 0);\nconst end = new Date(start);\nend.setMinutes(end.getMinutes() + 30);\n\nreturn [{\n  json: {\n    ...lead,\n    calendar_event: {\n      summary: `📋 New Lead: ${lead.name}`,\n      location: lead.business_address,\n      description: `Customer: ${lead.name}\\nEmail: ${lead.email}\\nPhone: ${lead.phone}\\nSource: ${lead.source}\\nMessage: ${lead.message}\\n\\nAI Classification: ${lead.classification}\\n\\nGenerated by n8n Automation`,\n      start: {\n        dateTime: start.toISOString(),\n        timeZone: lead.business_timezone\n      },\n      end: {\n        dateTime: end.toISOString(),\n        timeZone: lead.business_timezone\n      },\n      attendees: [\n        { email: lead.email }\n      ],\n      colorId: '11'\n    }\n  }\n}];"
+      },
+      "id": "c71736e5-e179-4007-be63-ab57f0615d32",
+      "name": "Prepare Calendar Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        1248
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $items('Parse Classification + Reply')[0].json;\n\nfunction base64Url(value) {\n  return Buffer.from(value, 'utf8')\n    .toString('base64')\n    .replace(/\\+/g, '-')\n    .replace(/\\//g, '_')\n    .replace(/=+$/g, '');\n}\n\nfunction encodeSubject(subject) {\n  return `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`;\n}\n\nfunction makeMime({ to, subject, body, html = false }) {\n  const contentType = html ? 'text/html' : 'text/plain';\n  return [\n    `To: ${to}`,\n    `From: \"${lead.business_name}\" <${lead.dummy_from_email}>`,\n    `Subject: ${encodeSubject(subject)}`,\n    'MIME-Version: 1.0',\n    `Content-Type: ${contentType}; charset=\"UTF-8\"`,\n    'Content-Transfer-Encoding: 8bit',\n    '',\n    body\n  ].join('\\r\\n');\n}\n\n\nconst subject = `Re: Your inquiry — we're on it! ✅`;\nconst body = lead.reply;\nconst raw = base64Url(makeMime({ to: lead.email, subject, body, html: false }));\n\nreturn [{ json: { ...lead, gmail_raw: raw, email_to: lead.email, email_subject: subject, email_body: body, email_html: false } }];"
+      },
+      "id": "6e11cb75-de4f-4e89-a0cc-eef6f8aebebb",
+      "name": "Prepare Gmail — AI Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer dummy_google_oauth_access_token_replace_me"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.gmail_raw }) }}",
+        "options": {}
+      },
+      "id": "d92916fe-f564-4bc3-91a2-c60b7f6f1e8b",
+      "name": "Gmail Send — AI Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1776,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $items('Parse Classification + Reply')[0].json;\n\nfunction base64Url(value) {\n  return Buffer.from(value, 'utf8')\n    .toString('base64')\n    .replace(/\\+/g, '-')\n    .replace(/\\//g, '_')\n    .replace(/=+$/g, '');\n}\n\nfunction encodeSubject(subject) {\n  return `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`;\n}\n\nfunction makeMime({ to, subject, body, html = false }) {\n  const contentType = html ? 'text/html' : 'text/plain';\n  return [\n    `To: ${to}`,\n    `From: \"${lead.business_name}\" <${lead.dummy_from_email}>`,\n    `Subject: ${encodeSubject(subject)}`,\n    'MIME-Version: 1.0',\n    `Content-Type: ${contentType}; charset=\"UTF-8\"`,\n    'Content-Transfer-Encoding: 8bit',\n    '',\n    body\n  ].join('\\r\\n');\n}\n\n\nconst subject = `📅 Book your appointment — takes 2 minutes!`;\nconst body = `<p>Hi ${lead.name},</p><p>We wanted to make it super easy for you to pick a time that works! Click the link below to book your appointment:</p><p><a href=\"${lead.booking_url}\" style=\"background:#4CAF50;color:white;padding:12px 24px;text-decoration:none;border-radius:6px;\">📅 Book My Appointment</a></p><p>It only takes about 2 minutes. We look forward to meeting you!</p><p>Warmly,<br><strong>The Team at ${lead.business_name}</strong><br>📞 ${lead.business_phone}</p>`;\nconst raw = base64Url(makeMime({ to: lead.email, subject, body, html: true }));\n\nreturn [{ json: { ...lead, gmail_raw: raw, email_to: lead.email, email_subject: subject, email_body: body, email_html: true } }];"
+      },
+      "id": "a08932d1-5e7d-4b8c-9cd9-4475eeb716c3",
+      "name": "Prepare Gmail — Booking Link",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2032,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer dummy_google_oauth_access_token_replace_me"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.gmail_raw }) }}",
+        "options": {}
+      },
+      "id": "fb0aa8b3-a3b3-498d-b6fb-b8d47193bb24",
+      "name": "Gmail Send — Booking Link",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2304,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $items('Parse Classification + Reply')[0].json;\nconst parts = (lead.name || '').trim().split(/\\s+/);\nconst firstName = parts[0] || 'John';\nconst lastName = parts.slice(1).join(' ') || 'Smith';\n\nreturn [{\n  json: {\n    ...lead,\n    hcp_customer: {\n      first_name: firstName,\n      last_name: lastName,\n      email: lead.email,\n      mobile_number: lead.phone,\n      notes: `Source: ${lead.source} | Original message: ${lead.message} | Lead received: ${lead.timestamp} | Status: Auto-replied`\n    }\n  }\n}];"
+      },
+      "id": "617598ec-41c7-42cb-b618-16b7f269bc6a",
+      "name": "Prepare HCP — Simple Customer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2560,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.housecallpro.com/customers",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer hcp_dummy_api_key_replace_me"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.hcp_customer) }}",
+        "options": {}
+      },
+      "id": "50409867-e826-4160-b577-e5a0ee6ed236",
+      "name": "Housecall Pro — Create Simple Customer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2832,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $items('Parse Classification + Reply')[0].json;\n\nfunction base64Url(value) {\n  return Buffer.from(value, 'utf8')\n    .toString('base64')\n    .replace(/\\+/g, '-')\n    .replace(/\\//g, '_')\n    .replace(/=+$/g, '');\n}\n\nfunction encodeSubject(subject) {\n  return `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`;\n}\n\nfunction makeMime({ to, subject, body, html = false }) {\n  const contentType = html ? 'text/html' : 'text/plain';\n  return [\n    `To: ${to}`,\n    `From: \"${lead.business_name}\" <${lead.dummy_from_email}>`,\n    `Subject: ${encodeSubject(subject)}`,\n    'MIME-Version: 1.0',\n    `Content-Type: ${contentType}; charset=\"UTF-8\"`,\n    'Content-Transfer-Encoding: 8bit',\n    '',\n    body\n  ].join('\\r\\n');\n}\n\nconst msg = lead.message || '';\nconst shortMsg = msg.length > 50 ? `${msg.slice(0, 50)}...` : msg;\nconst subject = `Re: Your inquiry — ${shortMsg}`;\nconst body = lead.reply;\nconst raw = base64Url(makeMime({ to: lead.email, subject, body, html: false }));\n\nreturn [{ json: { ...lead, gmail_raw: raw, email_to: lead.email, email_subject: subject, email_body: body, email_html: false } }];"
+      },
+      "id": "ec1f9b13-5258-4d5c-85d1-8d9bd5833eb2",
+      "name": "Prepare Gmail Draft — Complex Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/drafts",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer dummy_google_oauth_access_token_replace_me"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: { raw: $json.gmail_raw } }) }}",
+        "options": {}
+      },
+      "id": "cb11cf9e-dc99-4f44-8211-bea763c7e175",
+      "name": "Gmail Draft — Complex Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1776,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $items('Parse Classification + Reply')[0].json;\n\nfunction base64Url(value) {\n  return Buffer.from(value, 'utf8')\n    .toString('base64')\n    .replace(/\\+/g, '-')\n    .replace(/\\//g, '_')\n    .replace(/=+$/g, '');\n}\n\nfunction encodeSubject(subject) {\n  return `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`;\n}\n\nfunction makeMime({ to, subject, body, html = false }) {\n  const contentType = html ? 'text/html' : 'text/plain';\n  return [\n    `To: ${to}`,\n    `From: \"${lead.business_name}\" <${lead.dummy_from_email}>`,\n    `Subject: ${encodeSubject(subject)}`,\n    'MIME-Version: 1.0',\n    `Content-Type: ${contentType}; charset=\"UTF-8\"`,\n    'Content-Transfer-Encoding: 8bit',\n    '',\n    body\n  ].join('\\r\\n');\n}\n\nconst subject = `⚠️ ACTION NEEDED: Complex lead from ${lead.name}`;\nconst body = `<h2>🚨 Complex Lead — Review Required</h2>\n<table border=\"1\" cellpadding=\"8\" style=\"border-collapse:collapse\">\n<tr><td><strong>Customer Name</strong></td><td>${lead.name}</td></tr>\n<tr><td><strong>Email</strong></td><td>${lead.email}</td></tr>\n<tr><td><strong>Phone</strong></td><td>${lead.phone}</td></tr>\n<tr><td><strong>Source</strong></td><td>${lead.source}</td></tr>\n<tr><td><strong>Their Message</strong></td><td>${lead.message}</td></tr>\n</table>\n<br>\n<p>✏️ A draft reply has been saved in your Gmail Drafts.</p>\n<p><a href=\"https://mail.google.com/mail/#drafts\" style=\"background:#FF6B35;color:white;padding:10px 20px;text-decoration:none;border-radius:5px;\">Open Gmail Drafts →</a></p>\n<p><em>Please review, edit if needed, and send manually.</em></p>`;\nconst raw = base64Url(makeMime({ to: lead.owner_email, subject, body, html: true }));\n\nreturn [{ json: { ...lead, gmail_raw: raw, email_to: lead.owner_email, email_subject: subject, email_body: body, email_html: true } }];"
+      },
+      "id": "75bfe51a-5abf-4639-b26a-9ff16cd568e0",
+      "name": "Prepare Gmail — Owner Complex Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2032,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer dummy_google_oauth_access_token_replace_me"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.gmail_raw }) }}",
+        "options": {}
+      },
+      "id": "1b938a6d-6446-43c4-a2d2-fb680b74214e",
+      "name": "Gmail Send — Owner Complex Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2304,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $items('Parse Classification + Reply')[0].json;\nconst parts = (lead.name || '').trim().split(/\\s+/);\nconst firstName = parts[0] || 'John';\nconst lastName = parts.slice(1).join(' ') || 'Smith';\n\nreturn [{\n  json: {\n    ...lead,\n    hcp_customer: {\n      first_name: firstName,\n      last_name: lastName,\n      email: lead.email,\n      mobile_number: lead.phone,\n      notes: `⚠️ COMPLEX LEAD — needs custom quote | Source: ${lead.source} | Message: ${lead.message} | Status: Awaiting owner review`\n    }\n  }\n}];"
+      },
+      "id": "e01239c6-29e5-40b6-9d9c-8afc32ba2a68",
+      "name": "Prepare HCP — Complex Customer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2560,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.housecallpro.com/customers",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer hcp_dummy_api_key_replace_me"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.hcp_customer) }}",
+        "options": {}
+      },
+      "id": "e8247aa8-0829-4ffb-bb92-31a0128b1646",
+      "name": "Housecall Pro — Create Complex Customer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2832,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $items('Parse Classification + Reply')[0].json;\n\nfunction base64Url(value) {\n  return Buffer.from(value, 'utf8')\n    .toString('base64')\n    .replace(/\\+/g, '-')\n    .replace(/\\//g, '_')\n    .replace(/=+$/g, '');\n}\n\nfunction encodeSubject(subject) {\n  return `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`;\n}\n\nfunction makeMime({ to, subject, body, html = false }) {\n  const contentType = html ? 'text/html' : 'text/plain';\n  return [\n    `To: ${to}`,\n    `From: \"${lead.business_name}\" <${lead.dummy_from_email}>`,\n    `Subject: ${encodeSubject(subject)}`,\n    'MIME-Version: 1.0',\n    `Content-Type: ${contentType}; charset=\"UTF-8\"`,\n    'Content-Transfer-Encoding: 8bit',\n    '',\n    body\n  ].join('\\r\\n');\n}\n\n\nconst subject = `We missed your call — let's connect! 📞`;\nconst body = `<p>Hi ${lead.name},</p><p>We just noticed we missed your call and we're so sorry about that!</p><p>We'd love to help you out. Here are the easiest ways to reach us:</p><ul><li>📧 Simply reply to this email</li><li>📞 Call us back: <strong>${lead.business_phone}</strong></li><li>📅 Book a time that works for you: <a href=\"${lead.booking_url}\">Click here to book</a></li></ul><p>We promise to make it worth your while!</p><p>Talk soon,<br><strong>The Team at ${lead.business_name}</strong></p>`;\nconst raw = base64Url(makeMime({ to: lead.email, subject, body, html: true }));\n\nreturn [{ json: { ...lead, gmail_raw: raw, email_to: lead.email, email_subject: subject, email_body: body, email_html: true } }];"
+      },
+      "id": "2fc6fe9c-c2d7-47b9-a59f-ea9a4208c6d4",
+      "name": "Prepare Gmail — Missed Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer dummy_google_oauth_access_token_replace_me"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.gmail_raw }) }}",
+        "options": {}
+      },
+      "id": "a625bf6f-0d8f-4c1f-9b6a-663026b870db",
+      "name": "Gmail Send — Missed Call",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1776,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $items('Parse Classification + Reply')[0].json;\nconst parts = (lead.name || '').trim().split(/\\s+/);\nconst firstName = parts[0] || 'John';\nconst lastName = parts.slice(1).join(' ') || 'Smith';\n\nreturn [{\n  json: {\n    ...lead,\n    hcp_customer: {\n      first_name: firstName,\n      last_name: lastName,\n      email: lead.email,\n      mobile_number: lead.phone,\n      notes: `📞 Missed call lead | Followed up via email automatically | ${lead.timestamp}`\n    }\n  }\n}];"
+      },
+      "id": "953c670b-1bb0-4291-a6bc-672634d3ad37",
+      "name": "Prepare HCP — Missed Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2032,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.housecallpro.com/customers",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer hcp_dummy_api_key_replace_me"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.hcp_customer) }}",
+        "options": {}
+      },
+      "id": "d9d8be6a-071f-4c7e-8951-9390d03abc5a",
+      "name": "Housecall Pro — Create Missed Call Customer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2304,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $items('Parse Classification + Reply')[0].json;\n\nfunction base64Url(value) {\n  return Buffer.from(value, 'utf8')\n    .toString('base64')\n    .replace(/\\+/g, '-')\n    .replace(/\\//g, '_')\n    .replace(/=+$/g, '');\n}\n\nfunction encodeSubject(subject) {\n  return `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`;\n}\n\nfunction makeMime({ to, subject, body, html = false }) {\n  const contentType = html ? 'text/html' : 'text/plain';\n  return [\n    `To: ${to}`,\n    `From: \"${lead.business_name}\" <${lead.dummy_from_email}>`,\n    `Subject: ${encodeSubject(subject)}`,\n    'MIME-Version: 1.0',\n    `Content-Type: ${contentType}; charset=\"UTF-8\"`,\n    'Content-Transfer-Encoding: 8bit',\n    '',\n    body\n  ].join('\\r\\n');\n}\n\n\nconst subject = `Just checking in on you, ${lead.name} 👋`;\nconst body = `<p>Hi ${lead.name},</p><p>I just wanted to quickly follow up on your inquiry from yesterday. We don't want you to get stuck without the help you need!</p><p>We're still here and ready to assist you with: <em>${lead.message}</em></p><p>The easiest next step is to grab a time on our calendar — it's free and takes 2 minutes:</p><p><a href=\"${lead.booking_url}\" style=\"background:#2196F3;color:white;padding:10px 20px;text-decoration:none;border-radius:5px;\">📅 Pick a Time →</a></p><p>Or just reply to this email with any questions!</p><p>Hope to hear from you soon,<br><strong>The Team at ${lead.business_name}</strong></p>`;\nconst raw = base64Url(makeMime({ to: lead.email, subject, body, html: true }));\n\nreturn [{ json: { ...lead, gmail_raw: raw, email_to: lead.email, email_subject: subject, email_body: body, email_html: true } }];"
+      },
+      "id": "4a1d7ae5-f4bb-4b3e-beba-02fc30251e3f",
+      "name": "Prepare Gmail — 24h Follow-up",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer dummy_google_oauth_access_token_replace_me"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.gmail_raw }) }}",
+        "options": {}
+      },
+      "id": "46d139e2-1008-4a77-bbc2-63977d062690",
+      "name": "Gmail Send — 24h Follow-up",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1776,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 24,
+        "unit": "hours"
+      },
+      "id": "abc3ba87-bf71-4873-a03f-7fcecb6896b2",
+      "name": "Wait 24 Hours Before Final Follow-up",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2032,
+        896
+      ],
+      "webhookId": "d99b210a-71c6-4a7e-ae3c-d9a626161e88"
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $items('Parse Classification + Reply')[0].json;\n\nfunction base64Url(value) {\n  return Buffer.from(value, 'utf8')\n    .toString('base64')\n    .replace(/\\+/g, '-')\n    .replace(/\\//g, '_')\n    .replace(/=+$/g, '');\n}\n\nfunction encodeSubject(subject) {\n  return `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`;\n}\n\nfunction makeMime({ to, subject, body, html = false }) {\n  const contentType = html ? 'text/html' : 'text/plain';\n  return [\n    `To: ${to}`,\n    `From: \"${lead.business_name}\" <${lead.dummy_from_email}>`,\n    `Subject: ${encodeSubject(subject)}`,\n    'MIME-Version: 1.0',\n    `Content-Type: ${contentType}; charset=\"UTF-8\"`,\n    'Content-Transfer-Encoding: 8bit',\n    '',\n    body\n  ].join('\\r\\n');\n}\n\n\nconst subject = `Last check-in — we're here when you're ready 😊`;\nconst body = `<p>Hi ${lead.name},</p><p>This is our last follow-up — we don't want to fill your inbox! We just want to make sure you got everything you needed.</p><p>If you're still looking for help with: <em>${lead.message}</em> — we're ready whenever you are.</p><p><a href=\"${lead.booking_url}\">Click here to book anytime →</a></p><p>No pressure at all. We hope to work with you someday!</p><p>Take care,<br><strong>The Team at ${lead.business_name}</strong></p>`;\nconst raw = base64Url(makeMime({ to: lead.email, subject, body, html: true }));\n\nreturn [{ json: { ...lead, gmail_raw: raw, email_to: lead.email, email_subject: subject, email_body: body, email_html: true } }];"
+      },
+      "id": "b966a995-f5c9-4ccc-b42b-4b3abd58d9f1",
+      "name": "Prepare Gmail — 48h Final Follow-up",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2304,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer dummy_google_oauth_access_token_replace_me"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.gmail_raw }) }}",
+        "options": {}
+      },
+      "id": "9f4e7508-0fa8-4f08-bb5a-627f5c880754",
+      "name": "Gmail Send — 48h Final Follow-up",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2560,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=all",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer dummy_google_oauth_access_token_replace_me"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.calendar_event) }}",
+        "options": {}
+      },
+      "id": "d3cb27dc-23e3-438e-b166-ef41336c62aa",
+      "name": "Google Calendar — Create Lead Event",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1504,
+        1248
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive Lead POST": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead + Dummy Defaults",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive Lead GET": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead + Dummy Defaults",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Lead + Dummy Defaults": {
+      "main": [
+        [
+          {
+            "node": "AI — Classify Lead + Generate Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI — Classify Lead + Generate Reply": {
+      "main": [
+        [
+          {
+            "node": "Parse Classification + Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Classification + Reply": {
+      "main": [
+        [
+          {
+            "node": "IF — Simple Lead",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "IF — Complex Lead",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "IF — Missed Call",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "IF — Followup",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Calendar Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — Simple Lead": {
+      "main": [
+        [
+          {
+            "node": "Prepare Gmail — AI Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Gmail — AI Reply": {
+      "main": [
+        [
+          {
+            "node": "Gmail Send — AI Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Send — AI Reply": {
+      "main": [
+        [
+          {
+            "node": "Prepare Gmail — Booking Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Gmail — Booking Link": {
+      "main": [
+        [
+          {
+            "node": "Gmail Send — Booking Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Send — Booking Link": {
+      "main": [
+        [
+          {
+            "node": "Prepare HCP — Simple Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare HCP — Simple Customer": {
+      "main": [
+        [
+          {
+            "node": "Housecall Pro — Create Simple Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — Complex Lead": {
+      "main": [
+        [
+          {
+            "node": "Prepare Gmail Draft — Complex Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Gmail Draft — Complex Reply": {
+      "main": [
+        [
+          {
+            "node": "Gmail Draft — Complex Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Draft — Complex Reply": {
+      "main": [
+        [
+          {
+            "node": "Prepare Gmail — Owner Complex Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Gmail — Owner Complex Alert": {
+      "main": [
+        [
+          {
+            "node": "Gmail Send — Owner Complex Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Send — Owner Complex Alert": {
+      "main": [
+        [
+          {
+            "node": "Prepare HCP — Complex Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare HCP — Complex Customer": {
+      "main": [
+        [
+          {
+            "node": "Housecall Pro — Create Complex Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — Missed Call": {
+      "main": [
+        [
+          {
+            "node": "Prepare Gmail — Missed Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Gmail — Missed Call": {
+      "main": [
+        [
+          {
+            "node": "Gmail Send — Missed Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Send — Missed Call": {
+      "main": [
+        [
+          {
+            "node": "Prepare HCP — Missed Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare HCP — Missed Call": {
+      "main": [
+        [
+          {
+            "node": "Housecall Pro — Create Missed Call Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — Followup": {
+      "main": [
+        [
+          {
+            "node": "Prepare Gmail — 24h Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Gmail — 24h Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Gmail Send — 24h Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Send — 24h Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Wait 24 Hours Before Final Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 24 Hours Before Final Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Prepare Gmail — 48h Final Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Gmail — 48h Final Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Gmail Send — 48h Final Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Calendar Event": {
+      "main": [
+        [
+          {
+            "node": "Google Calendar — Create Lead Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "e5af708c-100a-4b6f-aa62-b2e9bfdfaf2d",
+  "meta": {
+    "instanceId": "bc27856ba2aba29fa9498de31c28c2d8ce2dcf03154d7abd887ace7fa87a0a80"
+  },
+  "id": "XjjmflfG1jeWApAX",
+  "tags": []
+}
